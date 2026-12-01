@@ -24,12 +24,23 @@ class RelogioNegocio(
 
     fun formatar(instante: Instant): String = formato.format(instante.atZone(zone))
 
+    fun estaEsquecido(dataHoraEntrada: Instant, dataHoraSaida: Instant?): Boolean =
+        estaEsquecido(dataHoraEntrada, dataHoraSaida, agora(), zone)
+
     companion object {
         fun turnoPorHora(hora: Int): Turno = when (hora) {
             in 6..11 -> Turno.MANHA
             in 12..17 -> Turno.TARDE
             else -> Turno.NOITE
         }
+
+        fun estaEsquecido(
+            dataHoraEntrada: Instant,
+            dataHoraSaida: Instant?,
+            agora: Instant,
+            zone: ZoneId
+        ): Boolean = dataHoraSaida == null &&
+            dataHoraEntrada.atZone(zone).toLocalDate().isBefore(agora.atZone(zone).toLocalDate())
     }
 }
 

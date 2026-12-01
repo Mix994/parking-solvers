@@ -9,8 +9,8 @@ import com.parkingsolvers.smartpark.compartilhado.ValidadorPlaca
 import com.parkingsolvers.smartpark.dashboard.repository.ConfiguracaoEstacionamentoRepository
 import com.parkingsolvers.smartpark.eventos.PublicadorEventosTempoReal
 import com.parkingsolvers.smartpark.eventos.TipoEventoTempoReal
-import com.parkingsolvers.smartpark.movimentacao.model.TipoVaga
 import com.parkingsolvers.smartpark.movimentacao.repository.MovimentacaoRepository
+import com.parkingsolvers.smartpark.movimentacao.service.ControleLotacao
 import com.parkingsolvers.smartpark.visitante.dto.VisitanteRequest
 import com.parkingsolvers.smartpark.visitante.dto.VisitanteResponse
 import com.parkingsolvers.smartpark.visitante.dto.toResponse
@@ -30,11 +30,11 @@ class VisitanteService(
 ) {
 
     @Transactional(readOnly = true)
-    fun historico(): List<VisitanteResponse> = visitanteRepository.findAllByOrderByDataHoraEntradaDesc().map { it.toResponse() }
+    fun historico(): List<VisitanteResponse> = visitanteRepository.findAllByOrderByDataHoraEntradaDesc().map { it.paraResponse() }
 
     @Transactional(readOnly = true)
     fun noCampus(): List<VisitanteResponse> =
-        visitanteRepository.findByDataHoraSaidaIsNullOrderByDataHoraEntradaDesc().map { it.toResponse() }
+        visitanteRepository.findByDataHoraSaidaIsNullOrderByDataHoraEntradaDesc().map { it.paraResponse() }
 
     fun registrarEntrada(
         request: VisitanteRequest,
@@ -44,19 +44,13 @@ class VisitanteService(
         validarCampos(request)
         val placa = ValidadorPlaca.validarENormalizar(request.placa)
 
-        // A linha de configuração funciona como mutex: serializa entradas concorrentes (placa duplicada e vaga elétrica).
+        // A linha de configuração funciona como mutex: serializa entradas concorrentes (lotação, vaga e placa duplicada).
         val configuracao = configuracaoRepository.buscarComLock()
 
         if (visitanteRepository.findFirstByPlacaAndDataHoraSaidaIsNull(placa) != null)
             throw ConflitoException("O visitante com placa ${ValidadorPlaca.formatar(placa)} já está registrado no campus.")
 
-        if (request.tipoVaga == TipoVaga.CARREGAMENTO_ELETRICO) {
-            val capacidade = configuracao.capacidadeCarregamentoEletrico
-            val ocupadas = visitanteRepository.countByTipoVagaAndDataHoraSaidaIsNull(TipoVaga.CARREGAMENTO_ELETRICO) +
-                movimentacaoRepository.countByTipoVagaAndDataHoraSaidaIsNull(TipoVaga.CARREGAMENTO_ELETRICO)
-            if (ocupadas >= capacidade)
-                throw ConflitoException("Todas as $capacidade vagas de carregamento elétrico estão ocupadas no momento.")
-        }
+        ControleLotacao.validarDisponibilidade(configuracao, request.tipoVaga, movimentacaoRepository, visitanteRepository)
 
         val agora = relogio.agora()
         val salvo = visitanteRepository.save(
@@ -70,7 +64,7 @@ class VisitanteService(
                 dataHoraEntrada = agora, observacao = request.observacao.trim()
             )
         )
-        return salvo.toResponse().also { resp ->
+        return salvo.paraResponse().also { resp ->
             eventos.publicar(
                 tipo = TipoEventoTempoReal.VISITANTE_ENTRADA,
                 placa = resp.placa,
@@ -88,7 +82,7 @@ class VisitanteService(
         val visitante = visitanteRepository.findById(id).orElseThrow { RecursoNaoEncontradoException("Visitante", id) }
         if (!visitante.noCampus) throw ConflitoException("A saída deste visitante já foi registrada.")
         visitante.dataHoraSaida = relogio.agora()
-        return visitanteRepository.save(visitante).toResponse().also { resp ->
+        return visitanteRepository.save(visitante).paraResponse().also { resp ->
             eventos.publicar(
                 tipo = TipoEventoTempoReal.VISITANTE_SAIDA,
                 placa = resp.placa,
@@ -101,6 +95,8 @@ class VisitanteService(
             )
         }
     }
+
+    private fun Visitante.paraResponse() = toResponse(relogio.estaEsquecido(dataHoraEntrada, dataHoraSaida))
 
     private fun validarCampos(r: VisitanteRequest) {
         val erros = mutableMapOf<String, String>()

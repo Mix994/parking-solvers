@@ -75,11 +75,8 @@ class MovimentacaoDashboardTest {
     }
 
     @Test
-    fun `placa nao cadastrada exige permitirNaoAutorizado`() {
+    fun `placa nao cadastrada e sempre bloqueada sem entrada excepcional`() {
         assertFailsWith<RegraDeNegocioException> { service.registrarEntrada(EntradaRequest("XYZ9876")) }
-        val r = service.registrarEntrada(EntradaRequest("XYZ9876", permitirNaoAutorizado = true))
-        assertEquals(false, r.autorizado)
-        assertEquals("Acesso avulso / visitante", r.servidorNome)
     }
 
     @Test
@@ -170,10 +167,10 @@ class MovimentacaoDashboardTest {
     fun `servidor nao pode simular entrada ou saida de veiculo alheio nem burlar autorizacao`() {
         val sessaoOutro = UsuarioSessao(11L, "Outro", "SP2", PerfilUsuario.SERVIDOR, servidorId = 2L)
         assertFailsWith<AccessDeniedException> {
-            service.registrarEntrada(EntradaRequest("ABC1234", TipoVaga.COMUM, permitirNaoAutorizado = true), sessaoOutro)
+            service.registrarEntrada(EntradaRequest("ABC1234", TipoVaga.COMUM), sessaoOutro)
         }
         assertFailsWith<AccessDeniedException> {
-            service.registrarEntrada(EntradaRequest("ZZZ9999", TipoVaga.COMUM, permitirNaoAutorizado = true), sessaoOutro)
+            service.registrarEntrada(EntradaRequest("ZZZ9999", TipoVaga.COMUM), sessaoOutro)
         }
 
         val regOutro = RegistroMovimentacao(id = 77L, veiculoId = 7L, placaRegistrada = "ABC1234", dataHoraEntrada = agora)
@@ -187,7 +184,7 @@ class MovimentacaoDashboardTest {
             Veiculo(id = 8, servidorId = 1, placa = "INA1234", modelo = "Uno", cor = "Branco", ativo = false)
         )
         assertFailsWith<RegraDeNegocioException> {
-            service.registrarEntrada(EntradaRequest("INA1234", TipoVaga.COMUM, permitirNaoAutorizado = true), sessaoDono)
+            service.registrarEntrada(EntradaRequest("INA1234", TipoVaga.COMUM), sessaoDono)
         }
     }
 
@@ -224,5 +221,63 @@ class MovimentacaoDashboardTest {
             ),
             publicados
         )
+    }
+
+    @Test
+    fun `bloqueia entrada quando lotacao total atinge 100 por cento somando visitantes`() {
+        `when`(movs.countByDataHoraSaidaIsNull()).thenReturn(45)
+        `when`(visitantes.countByDataHoraSaidaIsNull()).thenReturn(15)
+        assertFailsWith<ConflitoException> { service.registrarEntrada(EntradaRequest("ABC1234", TipoVaga.COMUM)) }
+    }
+
+    @Test
+    fun `bloqueia entrada quando vagas exclusivas atingem limite somando visitantes`() {
+        val exclusivas = listOf(TipoVaga.EXCLUSIVA_PCD, TipoVaga.EXCLUSIVA_IDOSO, TipoVaga.EXCLUSIVA_OFICIAL)
+        `when`(movs.countByTipoVagaInAndDataHoraSaidaIsNull(exclusivas)).thenReturn(7)
+        `when`(visitantes.countByTipoVagaInAndDataHoraSaidaIsNull(exclusivas)).thenReturn(3)
+        assertFailsWith<ConflitoException> {
+            service.registrarEntrada(EntradaRequest("ABC1234", TipoVaga.EXCLUSIVA_PCD))
+        }
+        assertFailsWith<ConflitoException> {
+            service.registrarEntrada(EntradaRequest("ABC1234", TipoVaga.EXCLUSIVA_IDOSO))
+        }
+        assertFailsWith<ConflitoException> {
+            service.registrarEntrada(EntradaRequest("ABC1234", TipoVaga.EXCLUSIVA_OFICIAL))
+        }
+    }
+
+    @Test
+    fun `sinaliza veiculo esquecido apenas apos virar o dia no fuso do campus`() {
+        val entradaOntemSp = Instant.parse("2026-03-10T02:30:00Z") // 09/03 23:30 em SP (dia anterior ao agora=10/03 12:00 SP)
+        val entradaHojeSp = Instant.parse("2026-03-10T04:00:00Z")  // 10/03 01:00 em SP (mesmo dia)
+
+        val ontemAberta = RegistroMovimentacao(1, 7, "ABC1234", true, entradaOntemSp, null, Turno.NOITE, TipoVaga.COMUM)
+        val hojeAberta = RegistroMovimentacao(2, 7, "ABC1234", true, entradaHojeSp, null, Turno.NOITE, TipoVaga.COMUM)
+        val ontemFechada = RegistroMovimentacao(3, 7, "ABC1234", true, entradaOntemSp, agora, Turno.NOITE, TipoVaga.COMUM)
+        `when`(movs.findByDataHoraSaidaIsNullOrderByDataHoraEntradaDesc()).thenReturn(listOf(ontemAberta, hojeAberta))
+        `when`(movs.findAllByOrderByDataHoraEntradaDesc()).thenReturn(listOf(ontemAberta, hojeAberta, ontemFechada))
+
+        val abertas = service.noEstacionamento()
+        assertEquals(true, abertas[0].esquecido)
+        assertEquals(false, abertas[1].esquecido)
+
+        val hist = service.historico()
+        assertEquals(true, hist[0].esquecido)
+        assertEquals(false, hist[1].esquecido)
+        assertEquals(false, hist[2].esquecido)
+
+        val calc = CalculadoraOcupacao(sp)
+        val visOntem = Visitante(id = 9, dataHoraEntrada = entradaOntemSp, dataHoraSaida = null)
+        val visHoje = Visitante(id = 10, dataHoraEntrada = entradaHojeSp, dataHoraSaida = null)
+        val dash = calc.calcular(
+            emptyList(),
+            emptyList(),
+            listOf(ontemAberta, hojeAberta, ontemFechada),
+            listOf(visOntem, visHoje),
+            ConfiguracaoEstacionamento(),
+            agora,
+            null
+        )
+        assertEquals(2, dash.veiculosEsquecidosAgora)
     }
 }

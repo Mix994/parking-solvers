@@ -149,4 +149,29 @@ class VeiculoVisitanteTest {
         assertEquals(agora, visitanteService.registrarSaida(5).dataHoraSaida)
         assertFailsWith<ConflitoException> { visitanteService.registrarSaida(5) }
     }
+
+    @Test
+    fun `bloqueia visitante quando lotacao total ou vagas exclusivas estao cheias`() {
+        `when`(movimentacoes.countByDataHoraSaidaIsNull()).thenReturn(40)
+        `when`(visitantes.countByDataHoraSaidaIsNull()).thenReturn(20)
+        assertFailsWith<ConflitoException> { visitanteService.registrarEntrada(visitanteReq(), "Port") }
+
+        `when`(movimentacoes.countByDataHoraSaidaIsNull()).thenReturn(10)
+        `when`(visitantes.countByDataHoraSaidaIsNull()).thenReturn(0)
+        val exclusivas = listOf(TipoVaga.EXCLUSIVA_PCD, TipoVaga.EXCLUSIVA_IDOSO, TipoVaga.EXCLUSIVA_OFICIAL)
+        `when`(movimentacoes.countByTipoVagaInAndDataHoraSaidaIsNull(exclusivas)).thenReturn(6)
+        `when`(visitantes.countByTipoVagaInAndDataHoraSaidaIsNull(exclusivas)).thenReturn(4)
+        assertFailsWith<ConflitoException> { visitanteService.registrarEntrada(visitanteReq(TipoVaga.EXCLUSIVA_PCD), "Port") }
+    }
+
+    @Test
+    fun `sinaliza visitante esquecido quando entrada e de dia anterior e sem saida`() {
+        val ontem = Visitante(id = 1, placa = "AAA1111", dataHoraEntrada = Instant.parse("2026-03-10T02:00:00Z")) // 09/03 23h SP
+        val hoje = Visitante(id = 2, placa = "BBB2222", dataHoraEntrada = Instant.parse("2026-03-10T04:00:00Z"))  // 10/03 01h SP
+        `when`(visitantes.findByDataHoraSaidaIsNullOrderByDataHoraEntradaDesc()).thenReturn(listOf(ontem, hoje))
+
+        val lista = visitanteService.noCampus()
+        assertEquals(true, lista[0].esquecido)
+        assertEquals(false, lista[1].esquecido)
+    }
 }

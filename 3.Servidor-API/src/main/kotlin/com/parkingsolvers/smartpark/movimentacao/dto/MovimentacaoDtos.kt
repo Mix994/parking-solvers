@@ -10,8 +10,7 @@ import java.time.Instant
 data class EntradaRequest(
     val placa: String = "",
     val tipoVaga: TipoVaga = TipoVaga.COMUM,
-    val observacao: String = "",
-    val permitirNaoAutorizado: Boolean = false
+    val observacao: String = ""
 )
 
 data class MovimentacaoResponse(
@@ -26,13 +25,15 @@ data class MovimentacaoResponse(
     val turno: Turno,
     val tipoVaga: TipoVaga,
     val observacao: String,
-    val emAberto: Boolean
+    val emAberto: Boolean,
+    val esquecido: Boolean = false
 )
 
-fun RegistroMovimentacao.toResponse(veiculo: Veiculo?, servidor: Servidor?) = MovimentacaoResponse(
+fun RegistroMovimentacao.toResponse(veiculo: Veiculo?, servidor: Servidor?, esquecido: Boolean = false) = MovimentacaoResponse(
     id = id, veiculoId = veiculoId, placa = placaRegistrada,
     modeloCor = veiculo?.let { "${it.modelo} • ${it.cor}" } ?: "Veículo não cadastrado",
     servidorNome = servidor?.nome ?: "Acesso avulso / visitante",
     autorizado = autorizado, dataHoraEntrada = dataHoraEntrada, dataHoraSaida = dataHoraSaida,
-    turno = turno, tipoVaga = tipoVaga, observacao = observacao, emAberto = dataHoraSaida == null
+    turno = turno, tipoVaga = tipoVaga, observacao = observacao, emAberto = dataHoraSaida == null,
+    esquecido = esquecido
 )

@@ -65,20 +65,14 @@ class MovimentacaoService(
                 throw AccessDeniedException("Você só pode simular estacionamento para seus próprios veículos.")
             }
             if (!consulta.autorizado) throw RegraDeNegocioException(consulta.mensagem)
-        } else if (!consulta.autorizado && !request.permitirNaoAutorizado) {
+        } else if (!consulta.autorizado) {
             throw RegraDeNegocioException(consulta.mensagem)
         }
 
         if (movimentacaoRepository.findFirstByPlacaRegistradaAndDataHoraSaidaIsNull(placa) != null)
             throw ConflitoException("O veículo ${ValidadorPlaca.formatar(placa)} já está dentro do estacionamento.")
 
-        if (request.tipoVaga == TipoVaga.CARREGAMENTO_ELETRICO) {
-            val capacidade = configuracao.capacidadeCarregamentoEletrico
-            val ocupadas = movimentacaoRepository.countByTipoVagaAndDataHoraSaidaIsNull(TipoVaga.CARREGAMENTO_ELETRICO) +
-                visitanteRepository.countByTipoVagaAndDataHoraSaidaIsNull(TipoVaga.CARREGAMENTO_ELETRICO)
-            if (ocupadas >= capacidade)
-                throw ConflitoException("Todas as $capacidade vagas de carregamento elétrico estão ocupadas no momento.")
-        }
+        ControleLotacao.validarDisponibilidade(configuracao, request.tipoVaga, movimentacaoRepository, visitanteRepository)
 
         val observacaoFinal = if (ehServidor) {
             request.observacao.trim().ifBlank { "Estacionamento simulado pelo servidor" }
@@ -140,7 +134,8 @@ class MovimentacaoService(
         val servidores = servidorRepository.findAllById(veiculos.values.map { it.servidorId }.toSet()).associateBy { it.id }
         return registros.map { r ->
             val veiculo = r.veiculoId?.let(veiculos::get)
-            r.toResponse(veiculo, veiculo?.let { servidores[it.servidorId] })
+            val esquecido = relogio.estaEsquecido(r.dataHoraEntrada, r.dataHoraSaida)
+            r.toResponse(veiculo, veiculo?.let { servidores[it.servidorId] }, esquecido)
         }
     }
 }

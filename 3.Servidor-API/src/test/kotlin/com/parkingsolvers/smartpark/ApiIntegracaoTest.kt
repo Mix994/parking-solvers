@@ -89,9 +89,12 @@ class ApiIntegracaoTest {
 
     @Test
     fun `fluxo completo da API com Flyway e PostgreSQL real`() {
-        // 1. Saúde e OpenAPI acessíveis sem autenticação
+        // 1. Saúde, OpenAPI e versão do app acessíveis sem autenticação
         assertEquals(HttpStatus.OK, rest.getForEntity("/actuator/health", String::class.java).statusCode)
         assertEquals(HttpStatus.OK, rest.getForEntity("/v3/api-docs", String::class.java).statusCode)
+        val versaoResp = rest.getForEntity("/app/versao", com.parkingsolvers.smartpark.config.VersaoAppResponse::class.java)
+        assertEquals(HttpStatus.OK, versaoResp.statusCode)
+        assertTrue((versaoResp.body?.versionCode ?: 0) >= 2)
 
         // Rota protegida sem token -> 401
         assertEquals(HttpStatus.UNAUTHORIZED, rest.getForEntity("/servidores", String::class.java).statusCode)
@@ -365,15 +368,50 @@ class ApiIntegracaoTest {
         assertEquals(HttpStatus.OK, portariaAbertas.statusCode)
         assertTrue(portariaAbertas.body?.any { it.id == simMov.id && it.placa == "ABC1D23" } == true)
 
+        // Portaria não pode liberar placa não cadastrada como entrada excepcional -> 422
+        assertEquals(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            rest.exchange(
+                "/movimentacoes/entrada",
+                HttpMethod.POST,
+                authEntity(portariaToken, EntradaRequest("ZZZ9999", TipoVaga.COMUM)),
+                String::class.java
+            ).statusCode
+        )
+
         // Servidor não pode simular entrada de placa não pertencente a ele -> 403
         assertEquals(
             HttpStatus.FORBIDDEN,
             rest.exchange(
                 "/movimentacoes/entrada",
                 HttpMethod.POST,
-                authEntity(servidorToken, EntradaRequest("ZZZ9999", TipoVaga.COMUM, permitirNaoAutorizado = true)),
+                authEntity(servidorToken, EntradaRequest("ZZZ9999", TipoVaga.COMUM)),
                 String::class.java
             ).statusCode
+        )
+
+        // Exportação CSV/JSON acessível para ADMIN/PORTARIA e bloqueada para SERVIDOR
+        val csvResp = rest.exchange(
+            "/exportacao/ocupacao?periodo=HOJE&formato=csv",
+            HttpMethod.GET,
+            authEntity<Unit>(portariaToken),
+            String::class.java
+        )
+        assertEquals(HttpStatus.OK, csvResp.statusCode)
+        assertTrue(csvResp.body?.contains("capacidade_total") == true)
+
+        val jsonResp = rest.exchange(
+            "/exportacao/movimentacoes?periodo=HOJE&formato=json",
+            HttpMethod.GET,
+            authEntity<Unit>(adminToken),
+            String::class.java
+        )
+        assertEquals(HttpStatus.OK, jsonResp.statusCode)
+        assertTrue(jsonResp.body?.contains("ABC1D23") == true)
+
+        assertEquals(
+            HttpStatus.FORBIDDEN,
+            rest.exchange("/exportacao/ocupacao", HttpMethod.GET, authEntity<Unit>(servidorToken), String::class.java).statusCode
         )
 
         // Servidor registra saída da simulação

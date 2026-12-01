@@ -31,7 +31,8 @@ data class DashboardOcupacaoResponse(
     val totalVisitantesPeriodo: Int,
     val diasComMovimento: Int,
     val ocupacaoPorTurno: List<OcupacaoPorTurnoItem>,
-    val usoPorTipoVaga: List<UsoVagaItem>
+    val usoPorTipoVaga: List<UsoVagaItem>,
+    val veiculosEsquecidosAgora: Int = 0
 ) {
     val capacidadeComuns: Int get() = (capacidadeTotal - capacidadeExclusivas - capacidadeCarregamentoEletrico).coerceAtLeast(0)
     val vagasComunsOcupadasAgora: Int

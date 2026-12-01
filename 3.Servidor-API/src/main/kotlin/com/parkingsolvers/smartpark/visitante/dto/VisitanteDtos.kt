@@ -36,10 +36,12 @@ data class VisitanteResponse(
     val dataHoraEntrada: Instant,
     val dataHoraSaida: Instant?,
     val observacao: String,
-    val noCampus: Boolean
+    val noCampus: Boolean,
+    val esquecido: Boolean = false
 )
 
-fun Visitante.toResponse() = VisitanteResponse(
+fun Visitante.toResponse(esquecido: Boolean = false) = VisitanteResponse(
     id, nome, documento, instituicaoOrigem, telefone, placa, modeloVeiculo, corVeiculo, motivoVisita,
-    setorDestino, tipoVaga, turno, registradoPor, dataHoraEntrada, dataHoraSaida, observacao, noCampus
+    setorDestino, tipoVaga, turno, registradoPor, dataHoraEntrada, dataHoraSaida, observacao, noCampus,
+    esquecido
 )

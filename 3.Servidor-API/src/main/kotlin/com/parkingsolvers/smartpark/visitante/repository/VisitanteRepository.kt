@@ -8,6 +8,8 @@ interface VisitanteRepository : JpaRepository<Visitante, Long> {
     fun findAllByOrderByDataHoraEntradaDesc(): List<Visitante>
     fun findByDataHoraSaidaIsNullOrderByDataHoraEntradaDesc(): List<Visitante>
     fun findFirstByPlacaAndDataHoraSaidaIsNull(placa: String): Visitante?
+    fun countByDataHoraSaidaIsNull(): Long
     fun countByTipoVagaAndDataHoraSaidaIsNull(tipoVaga: TipoVaga): Long
+    fun countByTipoVagaInAndDataHoraSaidaIsNull(tiposVaga: Collection<TipoVaga>): Long
     fun findByDataHoraEntradaGreaterThanEqualOrDataHoraSaidaIsNull(inicio: java.time.Instant): List<Visitante>
 }

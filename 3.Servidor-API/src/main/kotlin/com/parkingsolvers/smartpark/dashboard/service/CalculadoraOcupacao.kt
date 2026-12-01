@@ -46,6 +46,8 @@ class CalculadoraOcupacao(private val zone: ZoneId) {
         val estacionadosAgora = movAbertas.size + visAbertos.size
         val exclusivasAgora = movAbertas.count { it.tipoVaga.exclusiva } + visAbertos.count { it.tipoVaga.exclusiva }
         val eletricasAgora = movAbertas.count { it.tipoVaga.carregamentoEletrico } + visAbertos.count { it.tipoVaga.carregamentoEletrico }
+        val esquecidosAgora = movAbertas.count { RelogioNegocio.estaEsquecido(it.dataHoraEntrada, it.dataHoraSaida, agora, zone) } +
+            visAbertos.count { RelogioNegocio.estaEsquecido(it.dataHoraEntrada, it.dataHoraSaida, agora, zone) }
 
         val movPeriodo = movimentacoes.filter { inicioPeriodo == null || !it.dataHoraEntrada.isBefore(inicioPeriodo) }
         val visPeriodo = visitantes.filter { inicioPeriodo == null || !it.dataHoraEntrada.isBefore(inicioPeriodo) }
@@ -88,7 +90,8 @@ class CalculadoraOcupacao(private val zone: ZoneId) {
             totalVisitantesPeriodo = visPeriodo.size,
             diasComMovimento = dias,
             ocupacaoPorTurno = porTurno,
-            usoPorTipoVaga = porTipo
+            usoPorTipoVaga = porTipo,
+            veiculosEsquecidosAgora = esquecidosAgora
         )
     }
 

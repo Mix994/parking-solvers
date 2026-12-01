@@ -57,6 +57,7 @@ class SecurityConfig {
                     .requestMatchers(
                         "/auth/login",
                         "/auth/refresh",
+                        "/app/versao",
                         "/actuator/health",
                         "/swagger-ui/**",
                         "/swagger-ui.html",

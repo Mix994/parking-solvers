@@ -6,7 +6,9 @@ import org.springframework.data.jpa.repository.JpaRepository
 import java.time.Instant
 
 interface MovimentacaoRepository : JpaRepository<RegistroMovimentacao, Long> {
+    fun countByDataHoraSaidaIsNull(): Long
     fun countByTipoVagaAndDataHoraSaidaIsNull(tipoVaga: TipoVaga): Long
+    fun countByTipoVagaInAndDataHoraSaidaIsNull(tiposVaga: Collection<TipoVaga>): Long
     fun findAllByOrderByDataHoraEntradaDesc(): List<RegistroMovimentacao>
     fun findByDataHoraSaidaIsNullOrderByDataHoraEntradaDesc(): List<RegistroMovimentacao>
     fun findByVeiculoIdInAndDataHoraSaidaIsNullOrderByDataHoraEntradaDesc(veiculoIds: Collection<Long>): List<RegistroMovimentacao>
