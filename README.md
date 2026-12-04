@@ -7,6 +7,10 @@ Sistema de gestão e monitoramento do estacionamento para Institutos Federais (P
 
 > **Arquitetura atual (`main`):** a persistência do projeto utiliza uma **API REST centralizada em Spring Boot (Kotlin) com PostgreSQL**, containerizada com **Docker**, consumida pelo app Android em modo online-only.
 
+## Download do Aplicativo (APK — AWS)
+
+- **Instalador pronto (`v2.1`):** [`5.Implantação/SmartPark-v2.0-aws.apk`](5.Implanta%C3%A7%C3%A3o/SmartPark-v2.0-aws.apk) — conectado à API em produção na AWS, com verificação de novas versões pelo próprio aplicativo via `GET /app/versao`.
+
 ---
 
 ## Visão Geral da Arquitetura
@@ -32,7 +36,7 @@ Todas as regras de negócio, autenticação, validações, cálculos de ocupaç�
 | Tecnologia | Como foi utilizada | Onde está no projeto |
 | :--- | :--- | :--- |
 | **Kotlin 2.1 + Java 21** | Linguagem do servidor, permitindo reaproveitar o mesmo modelo de domínio, DTOs e regras de negócio do app Android. | `3.Servidor-API/src/main/kotlin/com/parkingsolvers/smartpark/` e `build.gradle.kts` |
-| **Spring Boot 3.5 (Web MVC)** | Exposição dos endpoints REST (`/auth`, `/servidores`, `/usuarios`, `/veiculos`, `/movimentacoes`, `/visitantes`, `/dashboard`, `/configuracao-estacionamento`) e tratamento global de exceções (`@RestControllerAdvice`). | `**/controller/*.kt` e `compartilhado/ApiExceptionHandler.kt` |
+| **Spring Boot 3.5 (Web MVC)** | Exposição dos endpoints REST (`/auth`, `/servidores`, `/usuarios`, `/veiculos`, `/movimentacoes`, `/visitantes`, `/dashboard`, `/configuracao-estacionamento`, `/eventos/stream`, `/exportacao`, `/app/versao`) e tratamento global de exceções (`@RestControllerAdvice`). | `**/controller/*.kt` e `compartilhado/ApiExceptionHandler.kt` |
 | **Spring Data JPA + Hibernate** | Mapeamento objeto-relacional das 6 tabelas, queries derivadas e lock pessimista (`PESSIMISTIC_WRITE`) na linha de configuração para serializar entradas concorrentes em vagas elétricas. Configurado com `ddl-auto: validate`. | `**/model/*.kt`, `**/repository/*.kt` e `application.yml` |
 | **PostgreSQL 16** | Banco de dados relacional centralizado, substituindo o SQLite/Room local. Datas armazenadas em `TIMESTAMPTZ` (UTC) e integridade garantida por FKs, índices e `CHECK` constraints. | `3.Servidor-API/docker-compose.yml` e `src/main/resources/db/migration/V1__schema.sql` |
 | **Flyway** | Versionamento e aplicação automática das migrações SQL na inicialização do servidor. | `3.Servidor-API/src/main/resources/db/migration/V1__schema.sql` |
@@ -46,9 +50,9 @@ Todas as regras de negócio, autenticação, validações, cálculos de ocupaç�
 | Tecnologia | Como foi utilizada | Onde está no projeto |
 | :--- | :--- | :--- |
 | **Docker (`Dockerfile` multi-stage)** | Compila o JAR executável em uma imagem `eclipse-temurin:21-jdk-alpine` e gera uma imagem final enxuta em `eclipse-temurin:21-jre-alpine`, rodando com usuário não-root (`smartpark`) e `HEALTHCHECK` em `/actuator/health`. | `3.Servidor-API/Dockerfile` e `3.Servidor-API/.dockerignore` |
-| **Docker Compose** | Orquestra o PostgreSQL 16 em desenvolvimento local (porta `5433` para não conflitar com Postgres local na `5432`) e, opcionalmente, o conjunto completo API + Banco via `--profile full`. | `3.Servidor-API/docker-compose.yml` e `3.Servidor-API/.env.example` |
+| **Docker Compose** | Orquestra o PostgreSQL 16 em desenvolvimento local (porta `5433` para não conflitar com Postgres local na `5432`), o conjunto completo API + Banco via `--profile full` e o overlay AWS EC2 com Caddy HTTPS automático. | `3.Servidor-API/docker-compose.yml`, `3.Servidor-API/docker-compose.aws.yml`, `3.Servidor-API/Caddyfile` e `3.Servidor-API/.env.example` |
 | **Perfis Spring (`dev` e `prod`)** | Em `dev`, cria automaticamente `admin` / `admin123` se o banco estiver vazio. Em `prod`, exige `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` por variáveis de ambiente e permite bootstrap seguro do primeiro admin via `ADMIN_INITIAL_LOGIN` / `ADMIN_INITIAL_PASSWORD`. | `application.yml`, `application-prod.yml`, `dev/AdminInicialDev.kt`, `config/AdminInicialProd.kt` |
-| **GitHub Actions (CI)** | A cada push ou Pull Request, executa os testes da API (com Testcontainers), valida o `docker build` da imagem do servidor e compila/testa o app Android. | `.github/workflows/ci.yml` |
+| **GitHub Actions (CI/CD)** | Em pushes/PRs, o CI executa os testes da API (com Testcontainers), valida o `docker build` e compila/testa o app Android; em pushes na `main`, o deploy publica a imagem no GHCR e atualiza a stack na EC2 automaticamente. | `.github/workflows/ci.yml` e `.github/workflows/deploy-api.yml` |
 
 ### 3. Aplicativo Android (`3.Implementacao/`)
 
@@ -71,6 +75,9 @@ Todas as regras de negócio, autenticação, validações, cálculos de ocupaç�
 - **Portaria e visitantes externos:** consulta instantânea de autorização por placa (`GET /veiculos/placa/{placa}`), registro de entradas e saídas de servidores e ficha completa de visitantes externos.
 - **Vagas para carregamento de veículos elétricos (expansível e transacional):** inicia configurada com **2 vagas de carregamento elétrico** no PostgreSQL (`configuracao_estacionamento`), com bloqueio transacional (`PESSIMISTIC_WRITE`) para evitar concorrência entre portarias e edição pela Administração.
 - **Painel de ocupação:** métricas calculadas no servidor em tempo real (servidores + visitantes), vagas elétricas, vagas exclusivas (PCD, Idoso e Oficial) e média diária por turno filtrada por *Hoje*, *7 dias* ou *Tudo*.
+- **Tempo real via SSE (`/eventos/stream`):** sincronização automática das telas e notificações para a portaria mesmo fora da aba principal.
+- **Regras operacionais e simulação:** bloqueio de entrada por **lotação máxima**, alerta de **veículos esquecidos**, busca parcial de placa na portaria e **simulação de estacionamento** para servidores.
+- **Exportação de relatórios e atualização in-app:** geração de relatórios em CSV e JSON (`/exportacao/movimentacoes`, `/exportacao/visitantes`, `/exportacao/ocupacao`) e verificação/download de novas versões do APK via `/app/versao`.
 
 ---
 
@@ -83,14 +90,15 @@ Organizado segundo o processo ágil **SpinOff**:
 ├── .github/
 │   ├── ISSUE_TEMPLATE/             # Templates de issues (feature, bugfix, refactor)
 │   ├── workflows/
-│   │   └── ci.yml                  # Pipeline CI: testes da API (Testcontainers), Docker build e Android
+│   │   ├── ci.yml                  # Pipeline CI: testes da API (Testcontainers), Docker build e Android
+│   │   └── deploy-api.yml          # Pipeline CD: publica imagem no GHCR e atualiza stack na EC2
 │   └── pull_request_template.md    # Template padrão de Pull Request
 ├── 1.Requisitos/                   # TAP, Visão, Casos de Uso (SPARK-US01 a US07) e Protótipo
 ├── 2.Analise e Design/             # ADRs e diagramas de análise/sequência
 ├── 3.Implementacao/                # Submódulo Git -> App Android (Kotlin, Compose, Retrofit, OkHttp, JWT)
 ├── 3.Servidor-API/                 # Servidor REST (Kotlin, Spring Boot 3.5, JPA, Flyway, PostgreSQL, Docker)
 ├── 4.Teste/                        # Roteiro de testes e massa de dados
-├── 5.Implantação/                  # Guia de implantação, Manual do Usuário e APK de referência
+├── 5.Implantação/                  # Guia de implantação, Manual do Usuário e SmartPark-v2.0-aws.apk
 ├── 6.Gerenciamento de Projeto/     # Atas, Checklist, Planejamento e Relatório de Código
 ├── .gitmodules
 ├── LICENSE
