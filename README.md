@@ -5,7 +5,7 @@ Sistema de gestão e monitoramento do estacionamento para Institutos Federais (P
 **Equipe:** Caio Emanuel, Lucas Nunes, Luiza Bueno e Michel Amancio  
 **Cliente (Product Owner):** Prof. Fábio Santos
 
-> **Sobre esta branch (`feat/api-spring-boot`):** migra a persistência do projeto de banco local SQLite/Room para uma **API REST centralizada em Spring Boot (Kotlin) com PostgreSQL**, containerizada com **Docker**. A branch `main` permanece preservada com a versão original em banco local Room.
+> **Arquitetura atual (`main`):** a persistência do projeto utiliza uma **API REST centralizada em Spring Boot (Kotlin) com PostgreSQL**, containerizada com **Docker**, consumida pelo app Android em modo online-only.
 
 ---
 
@@ -76,7 +76,7 @@ Todas as regras de negócio, autenticação, validações, cálculos de ocupaç�
 
 ## Estrutura do Repositório
 
-Organizado segundo o processo ágil **SpinOff** e o padrão do repositório de referência (`C4103M/carToon`):
+Organizado segundo o processo ágil **SpinOff**:
 
 ```text
 .
@@ -115,7 +115,7 @@ Em produção (`SPRING_PROFILES_ACTIVE=prod`), essa conta dev **não é criada**
 
 ### 1. Clonar com submódulo
 ```powershell
-git clone --recurse-submodules -b feat/api-spring-boot https://github.com/Mix994/parking-solvers.git
+git clone --recurse-submodules https://github.com/Mix994/parking-solvers.git
 ```
 
 ### 2. Subir o PostgreSQL (Docker) e a API Spring Boot

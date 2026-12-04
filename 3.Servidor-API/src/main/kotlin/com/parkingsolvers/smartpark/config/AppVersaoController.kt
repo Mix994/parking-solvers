@@ -17,7 +17,7 @@ class AppVersaoController(
     @Value("\${smartpark.app.version-code:2}") private val versionCode: Int,
     @Value("\${smartpark.app.version-name:2.1}") private val versionName: String,
     @Value(
-        "\${smartpark.app.download-url:https://raw.githubusercontent.com/Mix994/parking-solvers/feat/api-spring-boot/5.Implanta%C3%A7%C3%A3o/SmartPark-v2.0-aws.apk}"
+        "\${smartpark.app.download-url:https://raw.githubusercontent.com/Mix994/parking-solvers/main/5.Implanta%C3%A7%C3%A3o/SmartPark-v2.0-aws.apk}"
     ) private val downloadUrl: String,
     @Value(
         "\${smartpark.app.notas:Bloqueio por lotação máxima, alerta de veículos esquecidos, exportação CSV/JSON e atualização pelo próprio app.}"

@@ -40,6 +40,6 @@ smartpark:
   app:
     version-code: ${APP_VERSION_CODE:2}
     version-name: ${APP_VERSION_NAME:2.1}
-    download-url: ${APP_APK_URL:https://raw.githubusercontent.com/Mix994/parking-solvers/feat/api-spring-boot/5.Implanta%C3%A7%C3%A3o/SmartPark-v2.0-aws.apk}
+    download-url: ${APP_APK_URL:https://raw.githubusercontent.com/Mix994/parking-solvers/main/5.Implanta%C3%A7%C3%A3o/SmartPark-v2.0-aws.apk}
     notas: ${APP_RELEASE_NOTES:Bloqueio por lotação máxima, alerta de veículos esquecidos, exportação CSV/JSON e atualização pelo próprio app.}
     obrigatoria: ${APP_UPDATE_REQUIRED:false}

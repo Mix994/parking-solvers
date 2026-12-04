@@ -2,7 +2,7 @@ name: Deploy API (EC2 t3.small)
 
 on:
   push:
-    branches: [main, feat/api-spring-boot]
+    branches: [main]
     paths:
       - "3.Servidor-API/**"
       - ".github/workflows/deploy-api.yml"
